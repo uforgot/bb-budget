@@ -99,7 +99,6 @@ export default function AnalysisPage() {
           <div className="px-5">
             <AnalysisFilters
               monthValue={monthValue}
-              monthLabel={monthLabel}
               monthOptions={visibleMonthOptions}
               onChangeMonth={(value) => {
                 const [year, month] = value.split('-').map(Number)

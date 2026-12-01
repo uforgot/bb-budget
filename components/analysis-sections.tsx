@@ -11,16 +11,18 @@ function TitleSelect({
   ariaLabel,
   options,
   onChange,
+  large = false,
 }: {
   value: string
   label: string
   ariaLabel: string
   options: { value: string; label: string }[]
   onChange: (value: string) => void
+  large?: boolean
 }) {
   return (
     <label className="relative flex items-center gap-1 cursor-pointer shrink-0">
-      <span className="text-foreground text-[28px] font-bold" style={{ letterSpacing: '-1px' }}>
+      <span className={`text-foreground ${large ? 'text-[30px]' : 'text-[28px]'} font-bold`} style={{ letterSpacing: '-1px' }}>
         {label}
       </span>
       <ChevronDown size={16} strokeWidth={2.5} className="text-black/20 dark:text-white/20 flex-shrink-0" />
@@ -46,27 +48,42 @@ const TYPE_OPTIONS = [
 
 export function AnalysisFilters({
   monthValue,
-  monthLabel,
   monthOptions,
   onChangeMonth,
   typeFilter,
   onChangeType,
 }: {
   monthValue: string
-  monthLabel: string
-  monthOptions: { value: string; label: string }[]
+  monthOptions: { year: number; month: number; value: string; label: string }[]
   onChangeMonth: (value: string) => void
   typeFilter: 'expense' | 'income' | 'savings'
   onChangeType: (value: 'expense' | 'income' | 'savings') => void
 }) {
+  const [selectedYear, selectedMonth] = monthValue.split('-').map(Number)
+  const years = Array.from(new Set(monthOptions.map(option => option.year)))
+  const months = monthOptions.filter(option => option.year === selectedYear)
+
   return (
-    <div className="flex items-center gap-1 mt-1 mb-4 flex-wrap">
+    <div className="flex items-center gap-3 mt-1 mb-4 flex-wrap">
+      <TitleSelect
+        value={String(selectedYear)}
+        label={`${selectedYear}년`}
+        ariaLabel="연도 선택"
+        options={years.map(year => ({ value: String(year), label: `${year}년` }))}
+        onChange={value => {
+          const yearMonths = monthOptions.filter(option => option.year === Number(value))
+          const target = yearMonths.find(option => option.month === selectedMonth) ?? yearMonths[0]
+          if (target) onChangeMonth(target.value)
+        }}
+        large
+      />
       <TitleSelect
         value={monthValue}
-        label={monthLabel}
-        ariaLabel="연월 선택"
-        options={monthOptions}
+        label={`${selectedMonth}월`}
+        ariaLabel="월 선택"
+        options={months.map(option => ({ value: option.value, label: `${option.month}월` }))}
         onChange={onChangeMonth}
+        large
       />
       <TitleSelect
         value={typeFilter}
