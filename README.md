@@ -374,3 +374,13 @@
 2. 라이트 모드 세부 조정 미완
 3. Pull to refresh 스피너 — Tailwind v4 animate-spin 미동작, 인라인 animation 우회 중
 4. 미사용 컴포넌트 정리 (date-picker-inline.tsx, monthly-calendar.old.tsx)
+
+## Analysis annual category flow (2026-12-11)
+
+- `/analysis`: type selector (expense/income/savings), top-right year picker, parent and child category pills.
+- Reuses `MonthlyBarChart` with a controlled selected month; tapping a month updates its breakdown and editable transaction list. Zero totals remain visible; chart ends at December without trailing space.
+- `lib/analysis-trend.ts` scopes transactions by type + parent/direct/child category IDs. Year/month totals are transaction flows (savings deposits, not active savings balance), through today only.
+- Current-month comparisons use the same day cutoff in the previous month (clamped to month end). Closed months compare full months, including January → previous December.
+- Breakdown includes categories present only in the previous month, ordered by absolute change. Parent/direct entries count once, never double-counted with children.
+- Retains search and transaction editing; loading failures show retry instead of an empty-data success state.
+- Checks: TypeScript, targeted ESLint, production build; calculation assertions for parent/direct/child sums, same-day cutoff, zero/disappeared categories, type isolation, January rollover and empty years; 390px browser checks for drilling down, month synchronization, year/type changes, light/dark layouts and yearly chart regression.

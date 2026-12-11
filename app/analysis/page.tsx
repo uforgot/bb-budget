@@ -1,30 +1,24 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { PullToRefresh } from '@/components/pull-to-refresh'
 import { BottomNav, useDismissOnTab } from '@/components/bottom-nav'
 import { TopToolbar } from '@/components/top-toolbar'
 import { AddTransactionModal } from '@/components/add-transaction-modal'
 import { getTransactions, getCategories, type Transaction, type Category } from '@/lib/api'
-import { AnalysisEmptyState, AnalysisFilters, AnalysisMonthlyGroupCard } from '@/components/analysis-sections'
-import { AnalysisDetailSheet } from '@/components/analysis-detail-sheet'
+import { AnalysisTrend } from '@/components/analysis-trend'
 import { HistorySearchPanel } from '@/components/history-sections'
 import { AnalysisLoadingSkeleton } from '@/components/page-loading-skeletons'
-import { getAnalysisMonthLabel, getAnalysisMonthOptions, getAnalysisMonthValue, getAvailableTransactionYears, getMonthlyGroupedRows, getParentCategoriesByType } from '@/lib/analysis'
 
 export default function AnalysisPage() {
   const router = useRouter()
-  const today = new Date()
   const [modalOpen, setModalOpen] = useState(false)
   const [editTx, setEditTx] = useState<Transaction | null>(null)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [initialLoading, setInitialLoading] = useState(true)
-  const [typeFilter, setTypeFilter] = useState<'expense' | 'income' | 'savings'>('expense')
-  const [selectedYear, setSelectedYear] = useState(today.getFullYear())
-  const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1)
-  const [detailParent, setDetailParent] = useState<Category | null>(null)
+  const [loadError, setLoadError] = useState(false)
   const [searchMode, setSearchMode] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -33,10 +27,10 @@ export default function AnalysisPage() {
     setSearchQuery('')
     setModalOpen(false)
     setEditTx(null)
-    setDetailParent(null)
   })
 
   const loadData = useCallback(async () => {
+    setLoadError(false)
     try {
       const [cats, all] = await Promise.all([getCategories(), getTransactions({})])
       setCategories(cats)
@@ -44,28 +38,11 @@ export default function AnalysisPage() {
         const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime()
         return dateDiff !== 0 ? dateDiff : new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
       }))
-    } catch {}
+    } catch { setLoadError(true) }
     finally { setInitialLoading(false) }
   }, [])
 
   useEffect(() => { loadData() }, [loadData])
-
-  const parentCategories = useMemo(() => getParentCategoriesByType(categories, typeFilter), [categories, typeFilter])
-  const monthOptions = useMemo(() => {
-    const years = getAvailableTransactionYears(transactions)
-    return getAnalysisMonthOptions(new Date(), years.at(-1))
-  }, [transactions])
-  const monthValue = getAnalysisMonthValue(selectedYear, selectedMonth)
-  const monthLabel = getAnalysisMonthLabel(selectedYear, selectedMonth, today)
-  const visibleMonthOptions = monthOptions.some(option => option.value === monthValue)
-    ? monthOptions
-    : [{ year: selectedYear, month: selectedMonth, value: monthValue, label: monthLabel }, ...monthOptions]
-
-  const monthlyGroups = useMemo(() => (
-    getMonthlyGroupedRows(parentCategories, categories, transactions, selectedYear, selectedMonth)
-  ), [parentCategories, categories, transactions, selectedYear, selectedMonth])
-
-  const monthlyTotalSum = monthlyGroups.reduce((sum, group) => sum + group.total, 0)
 
   const searchResults = searchQuery.trim()
     ? transactions.filter(t => {
@@ -97,53 +74,18 @@ export default function AnalysisPage() {
           />
         ) : (
           <div className="px-5">
-            <AnalysisFilters
-              monthValue={monthValue}
-              monthOptions={visibleMonthOptions}
-              onChangeMonth={(value) => {
-                const [year, month] = value.split('-').map(Number)
-                setSelectedYear(year)
-                setSelectedMonth(month)
-                setDetailParent(null)
-              }}
-              typeFilter={typeFilter}
-              onChangeType={(value) => { setTypeFilter(value); setDetailParent(null) }}
-            />
+            {initialLoading ? <AnalysisLoadingSkeleton /> : loadError ? (
+              <div className="rounded-[22px] bg-surface p-5 text-center">
+                <p className="mb-3 text-[14px]">내역을 불러오지 못했어요</p>
+                <button onClick={loadData} className="rounded-full bg-accent-blue px-4 py-2 text-white">다시 시도</button>
+              </div>
+            ) : <AnalysisTrend transactions={transactions} categories={categories}
+              onSelectTransaction={tx => { setEditTx(tx); setModalOpen(true) }} />}
 
-            <div className="space-y-3 pb-4">
-              {initialLoading ? (
-                <AnalysisLoadingSkeleton />
-              ) : monthlyGroups.length === 0 ? (
-                <AnalysisEmptyState />
-              ) : (
-                monthlyGroups.map(group => (
-                  <AnalysisMonthlyGroupCard
-                    key={group.parent.id}
-                    label={group.parent.name}
-                    total={group.total}
-                    rows={group.rows.map(row => ({ id: row.id, label: row.label, total: row.total }))}
-                    maxTotal={monthlyTotalSum}
-                    color={typeFilter === 'income' ? '#2dd4bf' : typeFilter === 'savings' ? '#A855F7' : '#5865F2'}
-                    onClick={() => setDetailParent(group.parent)}
-                  />
-                ))
-              )}
-            </div>
           </div>
         )}
 
         <BottomNav onAdd={() => { setEditTx(null); setModalOpen(true) }} />
-
-        <AnalysisDetailSheet
-          key={detailParent ? `${detailParent.id}-${selectedYear}-${selectedMonth}` : 'closed'}
-          open={detailParent !== null}
-          parent={detailParent}
-          categories={categories}
-          transactions={transactions}
-          initialYear={selectedYear}
-          initialMonth={selectedMonth}
-          onClose={() => setDetailParent(null)}
-        />
 
         <AddTransactionModal
           open={modalOpen}

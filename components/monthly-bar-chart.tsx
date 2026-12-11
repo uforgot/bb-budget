@@ -1,7 +1,6 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState } from 'react'
-import { typography } from '@/components/ui-colors'
 
 interface MonthData {
   month: number
@@ -11,6 +10,9 @@ interface MonthData {
 
 interface MonthlyBarChartProps {
   data: MonthData[]
+  selectedMonth?: number
+  onSelectMonth?: (month: number) => void
+  showZero?: boolean
   signed?: boolean
   label: string
   color?: string
@@ -24,10 +26,11 @@ interface MonthlyBarChartProps {
   comparisonText?: (selectedValue: number) => string | null
 }
 
-export function MonthlyBarChart({ data, signed = false, label, color = '#CF6679', avgValue, avgLabel = '월 평균', headerRight, topSlot, flatTop = false, className = '', maxHeight = 120, comparisonText }: MonthlyBarChartProps) {
+export function MonthlyBarChart({ data, signed = false, label, color = '#CF6679', avgValue, avgLabel = '월 평균', headerRight, topSlot, flatTop = false, className = '', maxHeight = 120, comparisonText, selectedMonth: controlledMonth, onSelectMonth, showZero = false }: MonthlyBarChartProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const today = new Date()
-  const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1)
+  const [internalMonth, setInternalMonth] = useState(today.getMonth() + 1)
+  const selectedMonth = controlledMonth ?? internalMonth
 
   const BAR_W = 28
   const BAR_GAP = 16
@@ -36,13 +39,18 @@ export function MonthlyBarChart({ data, signed = false, label, color = '#CF6679'
   const LABEL_H = 24
   const TOP_PAD = 8 // border-radius 잘림 방지용 상단 여백
 
-  const focusMonth = today.getMonth() + 1
+  const focusMonth = controlledMonth ?? today.getMonth() + 1
   useLayoutEffect(() => {
-    if (focusMonth <= 6) return
     const el = scrollRef.current
     if (!el) return
-    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
-    el.scrollLeft = Math.min((focusMonth - 1) * ITEM_W, maxScroll)
+    const align = () => {
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+      el.scrollLeft = focusMonth <= 6 ? 0 : Math.min((focusMonth - 1) * ITEM_W, maxScroll)
+    }
+    align()
+    const observer = new ResizeObserver(align)
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [ITEM_W, focusMonth])
 
   const maxValue = Math.max(...data.filter(d => !d.isFuture).map(d => d.value), 1)
@@ -71,16 +79,16 @@ export function MonthlyBarChart({ data, signed = false, label, color = '#CF6679'
             {selectedData ? `${selectedData.month}월 ${label}` : label}
           </p>
           <p className="text-[24px] font-bold tabular-nums leading-tight mt-0" style={{ letterSpacing: '-1px', color }}>
-            {selectedData && !selectedData.isFuture && (signed || selectedData.value > 0)
+            {selectedData && !selectedData.isFuture && (showZero || signed || selectedData.value > 0)
               ? `₩${selectedData.value.toLocaleString()}`
               : '—'}
           </p>
-          {selectedData && !selectedData.isFuture && (signed || selectedData.value > 0) && comparisonText && (
+          {selectedData && !selectedData.isFuture && (showZero || signed || selectedData.value > 0) && comparisonText && (
             <p className="text-[13px] font-medium mt-1 whitespace-nowrap text-gray-500 dark:text-gray-500">
               {comparisonText(selectedData.value)}
             </p>
           )}
-          {selectedData && !selectedData.isFuture && (signed || selectedData.value > 0) && !comparisonText && avgValue != null && (signed || avgValue > 0) && (() => {
+          {selectedData && !selectedData.isFuture && (showZero || signed || selectedData.value > 0) && !comparisonText && avgValue != null && (signed || avgValue > 0) && (() => {
             const diff = selectedData.value - avgValue
             if (diff === 0) return null
             const isOver = diff > 0
@@ -112,11 +120,15 @@ export function MonthlyBarChart({ data, signed = false, label, color = '#CF6679'
             const borderRadius = Math.min(6, Math.max(2, Math.floor(barH / 2)))
 
             return (
-              <div
+              <button
+                type="button"
+                aria-label={`${d.month}월 ${label}${d.isFuture ? ' (예정)' : ` ${d.value.toLocaleString()}원`}`}
+                aria-pressed={isSelected}
+                disabled={d.isFuture}
                 key={d.month}
                 style={{ width: ITEM_W, flexShrink: 0 }}
                 className="flex flex-col items-center justify-end"
-                onClick={() => { if (!d.isFuture) setSelectedMonth(d.month) }}
+                onClick={() => { setInternalMonth(d.month); onSelectMonth?.(d.month) }}
               >
                 {signed ? (
                   <div className="relative" style={{ width: ITEM_W, height: MAX_H, marginBottom: 8, flexShrink: 0 }}>
@@ -141,7 +153,7 @@ export function MonthlyBarChart({ data, signed = false, label, color = '#CF6679'
                 }}>
                   {d.month}월
                 </span>
-              </div>
+              </button>
             )
           })}
         </div>
